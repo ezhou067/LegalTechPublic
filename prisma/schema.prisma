@@ -1,0 +1,150 @@
+// Prisma schema for Closeline — an online guided real-estate closing platform.
+// Learn more about Prisma: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TransactionType {
+  PURCHASE
+  SALE
+  REFINANCE
+  TITLE_TRANSFER
+}
+
+enum TransactionStatus {
+  INTAKE
+  IN_PROGRESS
+  AWAITING_SIGNATURES
+  AWAITING_CLOSING
+  CLOSED
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+}
+
+enum DocumentStatus {
+  NEEDS_REVIEW
+  APPROVED
+  SIGNATURE_REQUIRED
+  SIGNED
+}
+
+enum MessageSender {
+  CLIENT
+  LAWYER
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  createdAt    DateTime @default(now())
+
+  transactions Transaction[]
+  sessions     Session[]
+  messages     Message[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  name      String
+  title     String
+  email     String   @unique
+  bio       String
+  avatarUrl String?
+
+  transactions Transaction[]
+}
+
+model Transaction {
+  id               String            @id @default(cuid())
+  userId           String
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type             TransactionType
+  status           TransactionStatus @default(INTAKE)
+  propertyAddress  String
+  closingDate      DateTime?
+  teamMemberId     String?
+  teamMember       TeamMember?       @relation(fields: [teamMemberId], references: [id])
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  milestones Milestone[]
+  documents  Document[]
+  messages   Message[]
+
+  @@index([userId])
+}
+
+model Milestone {
+  id            String          @id @default(cuid())
+  transactionId String
+  transaction   Transaction     @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  title         String
+  description   String
+  status        MilestoneStatus @default(PENDING)
+  order         Int
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([transactionId])
+}
+
+model Document {
+  id            String         @id @default(cuid())
+  transactionId String
+  transaction   Transaction    @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  name          String
+  storageKey    String
+  mimeType      String
+  sizeBytes     Int
+  status        DocumentStatus @default(NEEDS_REVIEW)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  signature Signature?
+
+  @@index([transactionId])
+}
+
+model Signature {
+  id              String   @id @default(cuid())
+  documentId      String   @unique
+  document        Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  typedSignature  String
+  signedAt        DateTime @default(now())
+  ipAddress       String
+}
+
+model Message {
+  id            String        @id @default(cuid())
+  transactionId String
+  transaction   Transaction   @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  senderType    MessageSender
+  senderUserId  String?
+  senderUser    User?         @relation(fields: [senderUserId], references: [id])
+  body          String
+  createdAt     DateTime      @default(now())
+
+  @@index([transactionId])
+}
